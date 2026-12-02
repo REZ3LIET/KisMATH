@@ -1,0 +1,483 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Human vs o3 Reasoning Graphs</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: graph-paper explorer. Summary scatter on top, then two facing columns (human | o3), each = text above its DAG. */
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --ink: #18202c;
+  --muted: #5d6676;
+  --rule: #dfe3ea;
+  --grid: #eceff4;
+  --human: #b4650a;        /* pencil amber: the GSM8K human solution */
+  --human-soft: #fbeedd;
+  --llm: #2d59c8;          /* o3 trace */
+  --llm-soft: #e3eafb;
+  --both: #6b4fb3;
+  --warn: #c2362b;
+  --warn-soft: #fbe5e2;
+  --q: #475263;
+  --q-soft: #eef1f5;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151c; --panel: #171c25; --ink: #e6e9ef; --muted: #98a1b2; --rule: #2a313d; --grid: #1d232d;
+  --human: #f0a24a; --human-soft: #3a2a17; --llm: #7fa2ff; --llm-soft: #1d2a4a; --both: #b39cff;
+  --warn: #ff7a6e; --warn-soft: #3d1f1d; --q: #b4bccb; --q-soft: #232a35; color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #11151c; --panel: #171c25; --ink: #e6e9ef; --muted: #98a1b2; --rule: #2a313d; --grid: #1d232d;
+  --human: #f0a24a; --human-soft: #3a2a17; --llm: #7fa2ff; --llm-soft: #1d2a4a; --both: #b39cff;
+  --warn: #ff7a6e; --warn-soft: #3d1f1d; --q: #b4bccb; --q-soft: #232a35; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(1.7rem, 3.6vw, 2.5rem); font-weight: 700; line-height: 1.1; }
+h2 { font-size: 1.25rem; font-weight: 700; }
+h3 { font-size: 1.05rem; font-weight: 600; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 68ch; }
+.eyebrow { font: 500 0.72rem/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.who-h { color: var(--human); } .who-l { color: var(--llm); }
+.mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+header { display: grid; gap: 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1.5px solid; }
+
+/* Summary */
+.summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 20px; }
+.metrics { display: grid; gap: 14px; align-content: start; }
+.metric { display: grid; gap: 6px; }
+.metric-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.88rem; }
+.metric-head .num { color: var(--muted); font-size: 0.8rem; }
+.bars { display: grid; gap: 4px; }
+.bar { display: grid; grid-template-columns: 56px minmax(0,1fr) 40px; align-items: center; gap: 8px; font-size: 0.78rem; }
+.bar .track { height: 10px; background: var(--grid); border-radius: 5px; overflow: hidden; }
+.bar .fill { height: 100%; border-radius: 5px; }
+.bar .v { font-family: var(--font-mono); text-align: right; }
+.note { font-size: 0.82rem; color: var(--muted); }
+.scatter-box { min-width: 0; display: grid; gap: 6px; }
+.scatter-box svg { width: 100%; height: auto; display: block; }
+.dot { cursor: pointer; }
+.dot:hover { stroke: var(--ink); stroke-width: 1.5; }
+
+/* Explorer controls */
+.explorer { display: grid; gap: 16px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 0.82rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink); padding: 6px 11px; border-radius: 999px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip .num { opacity: 0.7; margin-left: 4px; font-size: 0.75rem; }
+.picker { display: flex; gap: 6px; flex: 1 1 320px; min-width: 0; }
+select, input[type="search"], button.nav {
+  font: 0.88rem var(--font-body); color: var(--ink); background: var(--panel);
+  border: 1px solid var(--rule); border-radius: 7px; padding: 7px 10px;
+}
+select { flex: 1 1 auto; min-width: 0; }
+input[type="search"] { width: 130px; }
+button.nav { cursor: pointer; font-family: var(--font-mono); }
+button:focus-visible, select:focus-visible, input:focus-visible, .chip:focus-visible { outline: 2px solid var(--llm); outline-offset: 2px; }
+
+.question { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; display: grid; gap: 8px; }
+.question .qtext { font-size: 1.02rem; max-width: 90ch; }
+.qmark { border-radius: 3px; padding: 0 2px; font-family: var(--font-mono); font-size: 0.93em; transition: background 0.12s; }
+.qmark.h { box-shadow: inset 0 -2px 0 var(--human); }
+.qmark.l { box-shadow: inset 0 -2px 0 var(--llm); }
+.qmark.b { box-shadow: inset 0 -2px 0 var(--both); }
+.qmeta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.82rem; color: var(--muted); }
+
+.sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.side { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; display: grid; grid-template-rows: auto auto 1fr; min-width: 0; overflow: hidden; }
+.side-head { padding: 14px 16px 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--rule); }
+.side.h .side-head { box-shadow: inset 0 3px 0 var(--human); }
+.side.l .side-head { box-shadow: inset 0 3px 0 var(--llm); }
+.stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.stat { font: 0.78rem var(--font-mono); background: var(--q-soft); color: var(--ink); border-radius: 5px; padding: 2px 7px; }
+.stat.bad { background: var(--warn-soft); color: var(--warn); font-weight: 500; }
+.text { padding: 12px 16px; font-size: 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: 1px solid var(--rule); max-height: 300px; overflow-y: auto; }
+.text .m { font-family: var(--font-mono); font-size: 0.86em; }
+.text .nd { border-radius: 3px; padding: 0 1px; cursor: default; transition: background 0.12s, opacity 0.12s; }
+.side.h .text .nd { background: var(--human-soft); }
+.side.l .text .nd { background: var(--llm-soft); }
+.text .nd.on { outline: 1.5px solid currentColor; }
+.side.h .text .nd.on { color: var(--human); } .side.l .text .nd.on { color: var(--llm); }
+.toggle-orig { font: 0.78rem var(--font-body); color: var(--muted); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; justify-self: start; }
+.orig { padding: 12px 16px; font: 0.8rem/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); background: var(--q-soft); border-bottom: 1px solid var(--rule); }
+.orig .ann { color: var(--human); }
+
+.graph { overflow-x: auto; padding: 14px 10px 16px;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 18px 18px; }
+.graph svg { display: block; margin: 0 auto; }
+.empty { padding: 18px; display: grid; gap: 6px; justify-items: center; text-align: center; font-size: 0.86rem; color: var(--warn); }
+.edge { fill: none; stroke: var(--muted); stroke-opacity: 0.38; stroke-width: 1.2; transition: stroke-opacity 0.12s; }
+.node rect { stroke-width: 1.3; transition: opacity 0.12s; }
+.node text { font: 12px var(--font-mono); fill: var(--ink); pointer-events: none; }
+.node.q rect { fill: var(--q-soft); stroke: var(--q); }
+.node.a rect { fill: var(--ink); stroke: var(--ink); }
+.node.a text { fill: var(--bg); font-weight: 500; }
+.side.h .node.r rect { fill: var(--human-soft); stroke: var(--human); }
+.side.l .node.r rect { fill: var(--llm-soft); stroke: var(--llm); }
+.node { cursor: default; }
+.dim .node:not(.on) rect, .dim .node:not(.on) text { opacity: 0.22; }
+.dim .edge:not(.on) { stroke-opacity: 0.07; }
+.edge.on { stroke-opacity: 0.95; stroke-width: 1.6; }
+.side.h .edge.on { stroke: var(--human); } .side.l .edge.on { stroke: var(--llm); }
+.layer-label { font: 10px var(--font-mono); fill: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+footer { font-size: 0.82rem; color: var(--muted); display: grid; gap: 6px; max-width: 90ch; }
+footer a { color: inherit; }
+.loading { color: var(--muted); padding: 24px; text-align: center; }
+
+@media (max-width: 860px) {
+  .summary { grid-template-columns: minmax(0, 1fr); }
+  .sides { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">KisMATH · GSM8K test · CCGraphs</span>
+    <h1>Human vs o3 reasoning graphs</h1>
+    <p class="lede">Each GSM8K problem solved twice: once by the human who wrote the dataset's solution, once by o3 in the KisMATH paper. Both texts go through the same KisMATH graph extractor, which links every number back to the question numbers it depends on. Arrows point from what a step uses to what it produces.</p>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--q-soft);border-color:var(--q)"></i>Number from the question</span>
+      <span><i class="sw" style="background:var(--human-soft);border-color:var(--human)"></i>Human step</span>
+      <span><i class="sw" style="background:var(--llm-soft);border-color:var(--llm)"></i>o3 step</span>
+      <span><i class="sw" style="background:var(--ink);border-color:var(--ink)"></i>Final answer</span>
+    </div>
+  </header>
+
+  <section class="summary" aria-label="Summary across all problems">
+    <div class="metrics" id="metrics"><p class="loading">Loading 983 problems…</p></div>
+    <div class="scatter-box">
+      <h3>Graph size per problem</h3>
+      <p class="note">Each dot is one problem: human graph edges across, o3 graph edges up. Dots above the line are problems where o3's graph is bigger. Red dots are human graphs that never reach the question. Click a dot to open it below.</p>
+      <div id="scatter"></div>
+    </div>
+  </section>
+
+  <section class="explorer" aria-label="Problem explorer">
+    <div class="controls">
+      <div class="chips" id="filters" role="group" aria-label="Filter problems"></div>
+      <div class="picker">
+        <input type="search" id="search" placeholder="Search…" aria-label="Search problems by number or text">
+        <select id="pick" aria-label="Problem"></select>
+        <button class="nav" id="prev" aria-label="Previous problem">←</button>
+        <button class="nav" id="next" aria-label="Next problem">→</button>
+        <button class="nav" id="rand" aria-label="Random problem">⟳</button>
+      </div>
+    </div>
+    <div class="question" id="question"></div>
+    <div class="sides">
+      <article class="side h" id="side-h"></article>
+      <article class="side l" id="side-l"></article>
+    </div>
+  </section>
+
+  <footer>
+    <p>Human graphs: GSM8K's <span class="mono">&lt;&lt;expr=result&gt;&gt;</span> calculator notes are rewritten as formulas, and unannotated arithmetic is kept only if it checks out numerically. Then KisMATH's <span class="mono">TracerGSM8K.trace</span> runs unchanged (<span class="mono">human_reasoning/src</span>). o3 graphs come from the published KisMATH dataset, <a href="https://huggingface.co/datasets/espressovi/KisMATH" target="_blank" rel="noopener">espressovi/KisMATH</a>, which only kept problems o3 answered correctly.</p>
+    <p>Question numbers are read by KisMATH's own word-number parser, so phrases like “three quarters” appear as 3. Both sides share that limit.</p>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const NS = "http://www.w3.org/2000/svg";
+  const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+  // LaTeX -> readable plain text (enough for GSM8K arithmetic).
+  function pretty(s) {
+    let t = s.replace(/\\(?:text|mathrm)\s*\{([^{}]*)\}/g, "$1")          // unwrap \text{} first
+             .replace(/\\[dt]?frac\s*(\d)\s*(\d)/g, "$1/$2")                // \frac12 shorthand
+             .replace(/\\[dt]?frac\s*(\d)\s*\{([^{}]*)\}/g, "$1/$2");          // \frac1{15}
+    for (let i = 0; i < 4; i++) t = t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a, b) => `${/[+\-×·\s]/.test(a) ? `(${a})` : a}/${/[+\-×·\s]/.test(b) ? `(${b})` : b}`);
+    t = t.replace(/\\text\s*\{([^{}]*)\}/g, "$1").replace(/\\mathrm\s*\{([^{}]*)\}/g, "$1");
+    const map = { times: "×", cdot: "·", div: "÷", le: "≤", leq: "≤", ge: "≥", geq: "≥", approx: "≈", Rightarrow: "⇒", Longrightarrow: "⟹", implies: "⟹", rightarrow: "→", to: "→", lceil: "⌈", rceil: "⌉", lfloor: "⌊", rfloor: "⌋", circ: "°", ell: "ℓ", cap: "∩", pm: "±", left: "", right: "" };
+    t = t.replace(/\\([A-Za-z]+)/g, (m, w) => (w in map ? map[w] : m));
+    t = t.replace(/\\([$%&,;!])/g, (_, c) => ("$%&".includes(c) ? c : " "));
+    t = t.replace(/\^\{([^{}]*)\}/g, "^$1").replace(/[{}]/g, "");
+    return t;
+  }
+  const spanOf = id => { const m = /^\((\d+),\s*(\d+)\)$/.exec(id); return m ? [+m[1], +m[2]] : null; };
+
+  let DATA = [], byId = new Map(), filtered = [], current = null, filter = "all", query = "";
+  const FILTERS = [
+    { key: "all", label: "All", test: () => true },
+    { key: "broken", label: "Human graph stuck at answer", test: r => r.human.stats.nodes <= 1 },
+    { key: "llmbig", label: "o3 graph 2× bigger", test: r => r.human.stats.nodes > 1 && r.llm.stats.edges >= 2 * r.human.stats.edges },
+    { key: "humbig", label: "Human graph bigger", test: r => r.human.stats.edges > r.llm.stats.edges },
+  ];
+
+  // ---------- Summary ----------
+  function renderMetrics() {
+    const H = DATA.map(r => r.human.stats), L = DATA.map(r => r.llm.stats);
+    const rows = [
+      ["Nodes", "median per graph", median(H.map(s => s.nodes)), median(L.map(s => s.nodes))],
+      ["Edges", "median per graph", median(H.map(s => s.edges)), median(L.map(s => s.edges))],
+      ["Longest chain", "median steps from question to answer", median(H.map(s => s.depth)), median(L.map(s => s.depth))],
+      ["Stuck at answer", "graphs with no path back to the question", H.filter(s => s.nodes <= 1).length, L.filter(s => s.nodes <= 1).length],
+    ];
+    $("#metrics").innerHTML = `<h3>Across ${DATA.length} problems</h3>` + rows.map(([name, sub, h, l]) => {
+      const max = Math.max(h, l, 1);
+      return `<div class="metric"><div class="metric-head"><span>${name}</span><span class="num">${sub}</span></div>
+        <div class="bars">
+          <div class="bar"><span class="who-h">Human</span><span class="track"><span class="fill" style="display:block;width:${(h / max) * 100}%;background:var(--human)"></span></span><span class="v">${h}</span></div>
+          <div class="bar"><span class="who-l">o3</span><span class="track"><span class="fill" style="display:block;width:${(l / max) * 100}%;background:var(--llm)"></span></span><span class="v">${l}</span></div>
+        </div></div>`;
+    }).join("") + `<p class="note">Same problems, same extractor. o3 writes every step, even restating a given number, as a formula. The human solutions sometimes finish in words (“round 6.75 up to 7”), which the extractor cannot follow.</p>`;
+  }
+
+  function renderScatter() {
+    const W = 520, H = 340, m = { l: 44, r: 14, t: 10, b: 38 };
+    const xs = DATA.map(r => r.human.stats.edges), ys = DATA.map(r => r.llm.stats.edges);
+    const sorted = [...xs, ...ys].sort((a, b) => a - b);
+    const max = Math.max(10, Math.ceil(sorted[Math.floor(sorted.length * 0.99)] / 10) * 10);
+    const sx = v => m.l + (Math.min(v, max) / max) * (W - m.l - m.r);
+    const sy = v => H - m.b - (Math.min(v, max) / max) * (H - m.t - m.b);
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Scatter of human vs o3 graph edges per problem" });
+    const step = max <= 60 ? 10 : 20;
+    for (let v = 0; v <= max; v += step) {
+      svg.append(svgEl("line", { x1: sx(v), x2: sx(v), y1: m.t, y2: H - m.b, stroke: "var(--grid)", fill: "none" }));
+      svg.append(svgEl("line", { y1: sy(v), y2: sy(v), x1: m.l, x2: W - m.r, stroke: "var(--grid)", fill: "none" }));
+      const tx = svgEl("text", { x: sx(v), y: H - m.b + 15, "text-anchor": "middle", fill: "var(--muted)", "font-size": 10, "font-family": "var(--font-mono)" }); tx.textContent = v; svg.append(tx);
+      const ty = svgEl("text", { x: m.l - 6, y: sy(v) + 3, "text-anchor": "end", fill: "var(--muted)", "font-size": 10, "font-family": "var(--font-mono)" }); ty.textContent = v; svg.append(ty);
+    }
+    svg.append(svgEl("line", { x1: sx(0), y1: sy(0), x2: sx(max), y2: sy(max), stroke: "var(--muted)", "stroke-dasharray": "4 4", fill: "none" }));
+    const lx = svgEl("text", { x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle", fill: "var(--human)", "font-size": 11, "font-family": "var(--font-body)" }); lx.textContent = "Human graph edges →"; svg.append(lx);
+    const ly = svgEl("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", fill: "var(--llm)", "font-size": 11, "font-family": "var(--font-body)", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }); ly.textContent = "o3 graph edges →"; svg.append(ly);
+    const g = svgEl("g"); svg.append(g);
+    DATA.forEach((r, i) => {
+      const broken = r.human.stats.nodes <= 1;
+      const jitter = ((i * 7919) % 100) / 100 - 0.5;
+      const c = svgEl("circle", { class: "dot", cx: sx(xs[i]) + jitter * 3, cy: sy(ys[i]) + jitter * 2, r: broken ? 3.6 : 3, fill: broken ? "var(--warn)" : "var(--both)", "fill-opacity": broken ? 0.85 : 0.35, "data-id": r.id });
+      const tt = svgEl("title"); tt.textContent = `#${r.id}: human ${xs[i]} edges, o3 ${ys[i]} edges`; c.append(tt);
+      g.append(c);
+    });
+    const sel = svgEl("circle", { id: "sel-dot", r: 7, fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden" }); svg.append(sel);
+    svg.addEventListener("click", e => { const id = e.target.getAttribute && e.target.getAttribute("data-id"); if (id) { show(id, true); $("#question").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); } });
+    $("#scatter").replaceChildren(svg);
+    renderScatter.pos = id => { const r = byId.get(id); return [sx(r.human.stats.edges), sy(r.llm.stats.edges)]; };
+  }
+
+  // ---------- Controls ----------
+  function renderFilters() {
+    $("#filters").innerHTML = FILTERS.map(f => `<button class="chip" data-f="${f.key}" aria-pressed="${f.key === filter}">${f.label}<span class="num">${DATA.filter(f.test).length}</span></button>`).join("");
+  }
+  function applyFilter(keepCurrent = true) {
+    const f = FILTERS.find(f => f.key === filter);
+    const q = query.trim().toLowerCase();
+    filtered = DATA.filter(r => f.test(r) && (!q || r.id === q.replace(/^#/, "") || r.human.question.toLowerCase().includes(q)));
+    const pick = $("#pick");
+    pick.innerHTML = filtered.map(r => `<option value="${r.id}">#${r.id} · ${esc(r.human.question.slice(0, 70))}${r.human.question.length > 70 ? "…" : ""}</option>`).join("") || `<option value="">No problems match</option>`;
+    if (!filtered.length) return;
+    const target = keepCurrent && current && filtered.some(r => r.id === current) ? current : filtered[0].id;
+    show(target);
+  }
+  function step(d) {
+    if (!filtered.length) return;
+    let i = filtered.findIndex(r => r.id === current);
+    i = i < 0 ? 0 : (i + d + filtered.length) % filtered.length;
+    show(filtered[i].id);
+  }
+
+  // ---------- Problem view ----------
+  function show(id, fromOutside = false) {
+    const r = byId.get(id); if (!r) return;
+    if (fromOutside && !filtered.some(x => x.id === id)) { filter = "all"; query = ""; $("#search").value = ""; renderFilters(); applyFilter(false); }
+    current = id;
+    $("#pick").value = id;
+    try { history.replaceState(null, "", "#p" + id); } catch (e) {}
+    const [cx, cy] = renderScatter.pos(id); const sd = $("#sel-dot"); sd.setAttribute("cx", cx); sd.setAttribute("cy", cy); sd.setAttribute("visibility", "visible");
+    renderQuestion(r);
+    renderSide($("#side-h"), "h", r.human, r);
+    renderSide($("#side-l"), "l", r.llm, r);
+  }
+
+  function questionSpans(side) {
+    return side.nodes.filter(n => n[2] === "question").map(n => spanOf(n[0])).filter(Boolean);
+  }
+  function renderQuestion(r) {
+    const q = r.human.question;
+    const marks = new Map();
+    for (const [l, rr] of questionSpans(r.human)) marks.set(`${l},${rr}`, { l, r: rr, h: true, o: false });
+    if (r.llm.question === q) for (const [l, rr] of questionSpans(r.llm)) { const k = `${l},${rr}`; const m = marks.get(k) || { l, r: rr, h: false, o: false }; m.o = true; marks.set(k, m); }
+    const list = [...marks.values()].sort((a, b) => a.l - b.l || b.r - a.r);
+    let out = "", pos = 0;
+    for (const m of list) {
+      if (m.l < pos) continue;
+      out += esc(q.slice(pos, m.l));
+      const cls = m.h && m.o ? "b" : m.h ? "h" : "l";
+      const who = m.h && m.o ? "used by both" : m.h ? "used only by the human graph" : "used only by the o3 graph";
+      out += `<span class="qmark ${cls}" data-q="(${m.l}, ${m.r})" title="${who}">${esc(q.slice(m.l, m.r))}</span>`;
+      pos = m.r;
+    }
+    out += esc(q.slice(pos));
+    $("#question").innerHTML = `<span class="eyebrow">Problem #${r.id} · answer ${esc(r.answer)}</span>
+      <p class="qtext">${out}</p>
+      <div class="qmeta"><span><i class="sw" style="border-color:var(--both);background:none"></i> underlined numbers: <b style="color:var(--both)">both</b> · <b class="who-h">human only</b> · <b class="who-l">o3 only</b></span></div>`;
+  }
+
+  function renderText(text, side) {
+    const spans = side.nodes.filter(n => n[2] === "reasoning").map(n => ({ id: n[0], s: spanOf(n[0]) })).filter(x => x.s).sort((a, b) => a.s[0] - b.s[0] || b.s[1] - a.s[1]);
+    const kept = []; let end = -1;
+    for (const x of spans) { if (x.s[0] >= end) { kept.push(x); end = x.s[1]; } }
+    const cuts = new Set([0, text.length]);
+    kept.forEach(x => { cuts.add(x.s[0]); cuts.add(x.s[1]); });
+    for (let i = 0; i < text.length; i++) if (text[i] === "$" && text[i - 1] !== "\\") cuts.add(i), cuts.add(i + 1);
+    const pts = [...cuts].sort((a, b) => a - b);
+    let html = "", inMath = false;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1], seg = text.slice(a, b);
+      if (seg === "$" && text[a - 1] !== "\\") { inMath = !inMath; continue; }
+      const node = kept.find(x => x.s[0] <= a && b <= x.s[1]);
+      let piece = esc(pretty(seg));
+      if (inMath) piece = `<span class="m">${piece}</span>`;
+      if (node) piece = `<span class="nd" data-n="${node.id}">${piece}</span>`;
+      html += piece;
+    }
+    return html;
+  }
+
+  function renderOriginal(orig) {
+    return esc(orig).replace(/&lt;&lt;([^&]*?)&gt;&gt;/g, '<span class="ann">&lt;&lt;$1&gt;&gt;</span>');
+  }
+
+  function renderSide(el, key, side, r) {
+    const s = side.stats, broken = s.nodes <= 1;
+    const title = key === "h" ? "Human solution" : "o3 trace";
+    const sub = key === "h" ? "GSM8K dataset, rewritten as formulas" : "KisMATH dataset";
+    el.innerHTML = `<div class="side-head">
+        <div><span class="eyebrow">${sub}</span><h2 class="${key === "h" ? "who-h" : "who-l"}">${title}</h2></div>
+        <div class="stats">
+          <span class="stat">${s.nodes} nodes</span><span class="stat">${s.edges} edges</span>
+          <span class="stat">${s.question} question numbers</span><span class="stat">chain ${s.depth}</span>
+          ${broken ? '<span class="stat bad">no path to the question</span>' : ""}
+        </div>
+        ${key === "h" && r.original ? '<button class="toggle-orig" aria-expanded="false">Show original GSM8K text</button>' : ""}
+      </div>
+      ${key === "h" && r.original ? `<div class="orig" hidden>${renderOriginal(r.original)}</div>` : ""}
+      <div class="text">${renderText(side.reasoning, side)}</div>
+      <div class="graph"></div>`;
+    const tog = el.querySelector(".toggle-orig");
+    if (tog) tog.addEventListener("click", () => { const o = el.querySelector(".orig"); o.hidden = !o.hidden; tog.setAttribute("aria-expanded", String(!o.hidden)); tog.textContent = o.hidden ? "Show original GSM8K text" : "Hide original GSM8K text"; });
+    const gbox = el.querySelector(".graph");
+    if (broken) {
+      gbox.innerHTML = `<div class="empty"><b>Only the answer node</b><span>No formula in this text produces ${esc(r.answer)}, so the extractor cannot trace it back to the question.</span></div>`;
+      return;
+    }
+    gbox.append(drawGraph(side, key));
+    wireHover(el, side);
+  }
+
+  // Layered DAG: question numbers on top, answer at the bottom, steps by longest path in between.
+  function drawGraph(side, key) {
+    const nodes = side.nodes.map(([id, text, kind]) => ({ id, text: pretty(text).trim(), kind, span: spanOf(id) }));
+    const idx = new Map(nodes.map(n => [n.id, n]));
+    const out = new Map(nodes.map(n => [n.id, []])), inn = new Map(nodes.map(n => [n.id, []]));
+    side.edges.forEach(([u, v]) => { if (idx.has(u) && idx.has(v)) { out.get(u).push(v); inn.get(v).push(u); } });
+    const layer = new Map(), indeg = new Map(nodes.map(n => [n.id, inn.get(n.id).length]));
+    const queue = nodes.filter(n => indeg.get(n.id) === 0).map(n => n.id);
+    queue.forEach(id => layer.set(id, 0));
+    while (queue.length) {
+      const u = queue.shift();
+      for (const v of out.get(u)) { layer.set(v, Math.max(layer.get(v) || 0, layer.get(u) + 1)); indeg.set(v, indeg.get(v) - 1); if (indeg.get(v) === 0) queue.push(v); }
+    }
+    nodes.forEach(n => { if (!layer.has(n.id)) layer.set(n.id, 1); if (n.kind === "question") layer.set(n.id, 0); });
+    let maxL = Math.max(...nodes.map(n => layer.get(n.id)));
+    const ans = idx.get("answer"); if (ans) { maxL = Math.max(maxL, 1); layer.set("answer", maxL); nodes.forEach(n => { if (n.kind === "reasoning" && layer.get(n.id) >= maxL) layer.set(n.id, maxL - 1); }); }
+    const layers = Array.from({ length: maxL + 1 }, () => []);
+    nodes.forEach(n => layers[layer.get(n.id)].push(n));
+    layers.forEach(L => L.sort((a, b) => (a.span ? a.span[0] : 1e9) - (b.span ? b.span[0] : 1e9)));
+    const CH = 7.25, NH = 26, GAPX = 10, GAPY = 46, PAD = 8, LABEL = 22;
+    nodes.forEach(n => { n.label = n.text.length > 24 ? n.text.slice(0, 23) + "…" : n.text; n.w = Math.max(30, n.label.length * CH + 16); });
+    const widths = layers.map(L => L.reduce((s, n) => s + n.w, 0) + GAPX * Math.max(0, L.length - 1));
+    const W = Math.max(280, ...widths) + PAD * 2;
+    const H = LABEL + layers.length * NH + (layers.length - 1) * GAPY + PAD * 2;
+    layers.forEach((L, li) => { let x = (W - widths[li]) / 2; const y = LABEL + PAD + li * (NH + GAPY); L.forEach(n => { n.x = x; n.y = y; x += n.w + GAPX; }); });
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${key === "h" ? "Human" : "o3"} reasoning graph` });
+    const defs = svgEl("defs"); const mk = svgEl("marker", { id: `arr-${key}`, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" });
+    mk.append(svgEl("path", { d: "M0,0 L8,4 L0,8 z", fill: "var(--muted)" })); defs.append(mk); svg.append(defs);
+    const lt = svgEl("text", { class: "layer-label", x: PAD, y: 14 }); lt.textContent = "question numbers ↓"; svg.append(lt);
+    const eg = svgEl("g"), ng = svgEl("g"); svg.append(eg, ng);
+    side.edges.forEach(([u, v]) => {
+      const a = idx.get(u), b = idx.get(v); if (!a || !b) return;
+      const x1 = a.x + a.w / 2, y1 = a.y + NH, x2 = b.x + b.w / 2, y2 = b.y - 2, my = (y1 + y2) / 2;
+      eg.append(svgEl("path", { class: "edge", d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`, "marker-end": `url(#arr-${key})`, "data-u": u, "data-v": v }));
+    });
+    nodes.forEach(n => {
+      const g = svgEl("g", { class: `node ${n.kind === "question" ? "q" : n.kind === "answer" ? "a" : "r"}`, "data-n": n.id, transform: `translate(${n.x},${n.y})`, tabindex: 0 });
+      g.append(svgEl("rect", { width: n.w, height: NH, rx: n.kind === "question" ? 13 : 5 }));
+      const t = svgEl("text", { x: n.w / 2, y: NH / 2 + 4, "text-anchor": "middle" }); t.textContent = n.label; g.append(t);
+      const tt = svgEl("title"); tt.textContent = `${n.kind}: ${n.text}`; g.append(tt);
+      ng.append(g);
+    });
+    svg._adj = { out, inn };
+    return svg;
+  }
+
+  function wireHover(el, side) {
+    const svg = el.querySelector(".graph svg"); if (!svg) return;
+    const { out, inn } = svg._adj;
+    const reach = (start, map) => { const seen = new Set([start]), st = [start]; while (st.length) for (const v of map.get(st.pop()) || []) if (!seen.has(v)) { seen.add(v); st.push(v); } return seen; };
+    const qmarks = () => document.querySelectorAll("#question .qmark");
+    const on = id => {
+      const set = new Set([...reach(id, out), ...reach(id, inn)]);
+      svg.classList.add("dim");
+      svg.querySelectorAll(".node").forEach(n => n.classList.toggle("on", set.has(n.dataset.n)));
+      svg.querySelectorAll(".edge").forEach(e => e.classList.toggle("on", set.has(e.dataset.u) && set.has(e.dataset.v)));
+      el.querySelectorAll(".text .nd").forEach(n => n.classList.toggle("on", set.has(n.dataset.n)));
+      const qs = new Set(side.nodes.filter(n => n[2] === "question" && set.has(n[0])).map(n => n[0]));
+      qmarks().forEach(q => q.style.background = qs.has(q.dataset.q) ? "var(--q-soft)" : "");
+    };
+    const off = () => {
+      svg.classList.remove("dim");
+      svg.querySelectorAll(".on").forEach(n => n.classList.remove("on"));
+      el.querySelectorAll(".text .nd.on").forEach(n => n.classList.remove("on"));
+      qmarks().forEach(q => q.style.background = "");
+    };
+    svg.querySelectorAll(".node").forEach(n => {
+      n.addEventListener("mouseenter", () => on(n.dataset.n)); n.addEventListener("mouseleave", off);
+      n.addEventListener("focus", () => on(n.dataset.n)); n.addEventListener("blur", off);
+    });
+    el.querySelectorAll(".text .nd").forEach(n => { n.addEventListener("mouseenter", () => on(n.dataset.n)); n.addEventListener("mouseleave", off); });
+  }
+
+  // ---------- Boot ----------
+  fetch("data.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
+    DATA = data; byId = new Map(DATA.map(r => [r.id, r]));
+    renderMetrics(); renderScatter(); renderFilters();
+    $("#filters").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return; filter = b.dataset.f; renderFilters(); applyFilter(); });
+    $("#search").addEventListener("input", e => { query = e.target.value; applyFilter(); });
+    $("#pick").addEventListener("change", e => show(e.target.value));
+    $("#prev").addEventListener("click", () => step(-1));
+    $("#next").addEventListener("click", () => step(1));
+    $("#rand").addEventListener("click", () => { if (filtered.length) show(filtered[Math.floor(Math.random() * filtered.length)].id); });
+    applyFilter(false);
+    const fromHash = () => { const m = /^#p(\d+)$/.exec(location.hash); return m && byId.has(m[1]) ? m[1] : null; };
+    show(fromHash() || (byId.has("856") ? "856" : DATA[0].id), true);
+    window.addEventListener("hashchange", () => { const id = fromHash(); if (id && id !== current) show(id, true); });
+  }).catch(err => {
+    $("#metrics").innerHTML = `<p class="loading">Could not load data.json (${esc(String(err.message || err))}). Re-run export_comparison.py and publish it beside this page.</p>`;
+  });
+})();
+</script>

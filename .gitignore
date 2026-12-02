@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets / local config
+.env
+.env.*
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# graphify knowledge-graph cache
+graphify-out/
+
+# human_reasoning: generated data (rebuild with human_reasoning/src/export_comparison.py)
+human_reasoning/viz/data.json
+human_reasoning/viz/svg/
+human_reasoning/outputs/figures/
