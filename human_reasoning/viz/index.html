@@ -66,7 +66,7 @@ header { display: grid; gap: 10px; }
 .metric-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.88rem; }
 .metric-head .num { color: var(--muted); font-size: 0.8rem; }
 .bars { display: grid; gap: 4px; }
-.bar { display: grid; grid-template-columns: 56px minmax(0,1fr) 40px; align-items: center; gap: 8px; font-size: 0.78rem; }
+.bar { display: grid; grid-template-columns: 66px minmax(0,1fr) 40px; align-items: center; gap: 8px; font-size: 0.78rem; }
 .bar .track { height: 10px; background: var(--grid); border-radius: 5px; overflow: hidden; }
 .bar .fill { height: 100%; border-radius: 5px; }
 .bar .v { font-family: var(--font-mono); text-align: right; }
@@ -137,6 +137,16 @@ button:focus-visible, select:focus-visible, input:focus-visible, .chip:focus-vis
 .dim .node:not(.on) rect, .dim .node:not(.on) text { opacity: 0.22; }
 .dim .edge:not(.on) { stroke-opacity: 0.07; }
 .edge.on { stroke-opacity: 0.95; stroke-width: 1.6; }
+.edge.c-ambiguous { stroke: var(--warn); stroke-opacity: 0.75; stroke-dasharray: 5 3; }
+.edge.c-inferred, .edge.c-implicit { stroke-dasharray: 2 3; stroke-opacity: 0.65; }
+.node.c rect { fill: var(--panel); stroke: var(--muted); stroke-dasharray: 3 2; }
+.mode { display: inline-flex; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; justify-self: start; }
+.mode button { font: 500 0.78rem var(--font-body); border: 0; background: var(--panel); color: var(--muted); padding: 5px 10px; cursor: pointer; }
+.mode button[aria-pressed="true"] { background: var(--human); color: var(--bg); }
+.conf-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.76rem; color: var(--muted); }
+.conf-legend svg { vertical-align: middle; margin-right: 4px; }
+.unres { font-size: 0.8rem; color: var(--warn); }
+.unres .mono { background: var(--warn-soft); border-radius: 4px; padding: 0 4px; }
 .side.h .edge.on { stroke: var(--human); } .side.l .edge.on { stroke: var(--llm); }
 .layer-label { font: 10px var(--font-mono); fill: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 
@@ -155,7 +165,7 @@ footer a { color: inherit; }
   <header>
     <span class="eyebrow">KisMATH · GSM8K test · CCGraphs</span>
     <h1>Human vs o3 reasoning graphs</h1>
-    <p class="lede">Each GSM8K problem solved twice: once by the human who wrote the dataset's solution, once by o3 in the KisMATH paper. Both texts go through the same KisMATH graph extractor, which links every number back to the question numbers it depends on. Arrows point from what a step uses to what it produces.</p>
+    <p class="lede">Each GSM8K problem solved twice: once by the human who wrote the dataset's solution, once by o3 in the KisMATH paper. Both texts go through the same KisMATH graph extractor, which links every number back to the question numbers it depends on. Arrows point from what a step uses to what it produces. For the 50 problems in the fixed test set, the human side can also show the new <b>dataflow tracer</b>, which links each number to exactly one source.</p>
     <div class="legend">
       <span><i class="sw" style="background:var(--q-soft);border-color:var(--q)"></i>Number from the question</span>
       <span><i class="sw" style="background:var(--human-soft);border-color:var(--human)"></i>Human step</span>
@@ -193,6 +203,7 @@ footer a { color: inherit; }
 
   <footer>
     <p>Human graphs: GSM8K's <span class="mono">&lt;&lt;expr=result&gt;&gt;</span> calculator notes are rewritten as formulas, and unannotated arithmetic is kept only if it checks out numerically. Then KisMATH's <span class="mono">TracerGSM8K.trace</span> runs unchanged (<span class="mono">human_reasoning/src</span>). o3 graphs come from the published KisMATH dataset, <a href="https://huggingface.co/datasets/espressovi/KisMATH" target="_blank" rel="noopener">espressovi/KisMATH</a>, which only kept problems o3 answered correctly.</p>
+    <p>Dataflow tracer (<span class="mono">human_reasoning/src/dataflow_tracer.py</span>, 50-problem fixed test set only): reads the <span class="mono">&lt;&lt;expr=result&gt;&gt;</span> notes directly and gives each number in a calculation one source — the nearest earlier result, then a question number (each used once, in order), then a number word like “half”, then a unit constant such as 60 or 7 only if the matching unit word is in the problem. Anything else is listed as unresolved, not guessed.</p>
     <p>Question numbers are read by KisMATH's own word-number parser, so phrases like “three quarters” appear as 3. Both sides share that limit.</p>
   </footer>
 </div>
@@ -218,11 +229,13 @@ footer a { color: inherit; }
     t = t.replace(/\^\{([^{}]*)\}/g, "^$1").replace(/[{}]/g, "");
     return t;
   }
-  const spanOf = id => { const m = /^\((\d+),\s*(\d+)\)$/.exec(id); return m ? [+m[1], +m[2]] : null; };
+  const spanOf = id => { const m = /^q?\((\d+),\s*(\d+)\)$/.exec(id); return m ? [+m[1], +m[2]] : null; };
 
-  let DATA = [], byId = new Map(), filtered = [], current = null, filter = "all", query = "";
+  let DATA = [], byId = new Map(), filtered = [], current = null, filter = "all", query = "", humanMode = "dataflow";
+  const humanSide = r => (humanMode === "dataflow" && r.dataflow) ? r.dataflow : r.human;
   const FILTERS = [
     { key: "all", label: "All", test: () => true },
+    { key: "testset", label: "Test set (dataflow)", test: r => !!r.dataflow },
     { key: "broken", label: "Human graph stuck at answer", test: r => r.human.stats.nodes <= 1 },
     { key: "llmbig", label: "o3 graph 2× bigger", test: r => r.human.stats.nodes > 1 && r.llm.stats.edges >= 2 * r.human.stats.edges },
     { key: "humbig", label: "Human graph bigger", test: r => r.human.stats.edges > r.llm.stats.edges },
@@ -244,7 +257,20 @@ footer a { color: inherit; }
           <div class="bar"><span class="who-h">Human</span><span class="track"><span class="fill" style="display:block;width:${(h / max) * 100}%;background:var(--human)"></span></span><span class="v">${h}</span></div>
           <div class="bar"><span class="who-l">o3</span><span class="track"><span class="fill" style="display:block;width:${(l / max) * 100}%;background:var(--llm)"></span></span><span class="v">${l}</span></div>
         </div></div>`;
-    }).join("") + `<p class="note">Same problems, same extractor. o3 writes every step, even restating a given number, as a formula. The human solutions sometimes finish in words (“round 6.75 up to 7”), which the extractor cannot follow.</p>`;
+    }).join("") + testsetMetric() + `<p class="note">Same problems, same extractor. o3 writes every step, even restating a given number, as a formula. The human solutions sometimes finish in words (“round 6.75 up to 7”), which the extractor cannot follow.</p>`;
+  }
+
+  function testsetMetric() {
+    const T = DATA.filter(r => r.dataflow); if (!T.length) return "";
+    const mean = a => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
+    const k = mean(T.map(r => r.human.stats.edges)), d = mean(T.map(r => r.dataflow.stats.edges));
+    const conf = {}; T.forEach(r => r.dataflow.edges.forEach(e => { conf[e[2]] = (conf[e[2]] || 0) + 1; }));
+    const max = Math.max(k, d, 1);
+    return `<div class="metric"><div class="metric-head"><span>Human edges, test set</span><span class="num">mean per graph, ${T.length} problems</span></div>
+      <div class="bars">
+        <div class="bar"><span class="who-h">KisMATH</span><span class="track"><span class="fill" style="display:block;width:${(k / max) * 100}%;background:var(--human);opacity:.45"></span></span><span class="v">${k}</span></div>
+        <div class="bar"><span class="who-h">Dataflow</span><span class="track"><span class="fill" style="display:block;width:${(d / max) * 100}%;background:var(--human)"></span></span><span class="v">${d}</span></div>
+      </div><p class="note">Dataflow edges by confidence: ${Object.entries(conf).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${c} ${n}`).join(" · ")}.</p></div>`;
   }
 
   function renderScatter() {
@@ -309,7 +335,7 @@ footer a { color: inherit; }
     try { history.replaceState(null, "", "#p" + id); } catch (e) {}
     const [cx, cy] = renderScatter.pos(id); const sd = $("#sel-dot"); sd.setAttribute("cx", cx); sd.setAttribute("cy", cy); sd.setAttribute("visibility", "visible");
     renderQuestion(r);
-    renderSide($("#side-h"), "h", r.human, r);
+    renderSide($("#side-h"), "h", humanSide(r), r);
     renderSide($("#side-l"), "l", r.llm, r);
   }
 
@@ -317,9 +343,9 @@ footer a { color: inherit; }
     return side.nodes.filter(n => n[2] === "question").map(n => spanOf(n[0])).filter(Boolean);
   }
   function renderQuestion(r) {
-    const q = r.human.question;
+    const hs = humanSide(r), q = hs.question;
     const marks = new Map();
-    for (const [l, rr] of questionSpans(r.human)) marks.set(`${l},${rr}`, { l, r: rr, h: true, o: false });
+    for (const [l, rr] of questionSpans(hs)) marks.set(`${l},${rr}`, { l, r: rr, h: true, o: false });
     if (r.llm.question === q) for (const [l, rr] of questionSpans(r.llm)) { const k = `${l},${rr}`; const m = marks.get(k) || { l, r: rr, h: false, o: false }; m.o = true; marks.set(k, m); }
     const list = [...marks.values()].sort((a, b) => a.l - b.l || b.r - a.r);
     let out = "", pos = 0;
@@ -337,20 +363,20 @@ footer a { color: inherit; }
       <div class="qmeta"><span><i class="sw" style="border-color:var(--both);background:none"></i> underlined numbers: <b style="color:var(--both)">both</b> · <b class="who-h">human only</b> · <b class="who-l">o3 only</b></span></div>`;
   }
 
-  function renderText(text, side) {
+  function renderText(text, side, plain = false) {
     const spans = side.nodes.filter(n => n[2] === "reasoning").map(n => ({ id: n[0], s: spanOf(n[0]) })).filter(x => x.s).sort((a, b) => a.s[0] - b.s[0] || b.s[1] - a.s[1]);
     const kept = []; let end = -1;
     for (const x of spans) { if (x.s[0] >= end) { kept.push(x); end = x.s[1]; } }
     const cuts = new Set([0, text.length]);
     kept.forEach(x => { cuts.add(x.s[0]); cuts.add(x.s[1]); });
-    for (let i = 0; i < text.length; i++) if (text[i] === "$" && text[i - 1] !== "\\") cuts.add(i), cuts.add(i + 1);
+    if (!plain) for (let i = 0; i < text.length; i++) if (text[i] === "$" && text[i - 1] !== "\\") cuts.add(i), cuts.add(i + 1);
     const pts = [...cuts].sort((a, b) => a - b);
     let html = "", inMath = false;
     for (let k = 0; k < pts.length - 1; k++) {
       const a = pts[k], b = pts[k + 1], seg = text.slice(a, b);
-      if (seg === "$" && text[a - 1] !== "\\") { inMath = !inMath; continue; }
+      if (!plain && seg === "$" && text[a - 1] !== "\\") { inMath = !inMath; continue; }
       const node = kept.find(x => x.s[0] <= a && b <= x.s[1]);
-      let piece = esc(pretty(seg));
+      let piece = esc(plain ? seg : pretty(seg));
       if (inMath) piece = `<span class="m">${piece}</span>`;
       if (node) piece = `<span class="nd" data-n="${node.id}">${piece}</span>`;
       html += piece;
@@ -363,9 +389,18 @@ footer a { color: inherit; }
   }
 
   function renderSide(el, key, side, r) {
-    const s = side.stats, broken = s.nodes <= 1;
+    const s = side.stats, broken = s.nodes <= 1, df = key === "h" && side === r.dataflow;
     const title = key === "h" ? "Human solution" : "o3 trace";
-    const sub = key === "h" ? "GSM8K dataset, rewritten as formulas" : "KisMATH dataset";
+    const sub = key === "h" ? (df ? "GSM8K dataset · dataflow tracer" : "GSM8K dataset, rewritten as formulas · KisMATH tracer") : "KisMATH dataset";
+    const rep = df && side.report ? (typeof side.report === "string" ? null : side.report) : null;
+    const unres = rep ? rep.unresolved : [];
+    const modeBtns = key === "h" && r.dataflow ? `<div class="mode" role="group" aria-label="Human graph tracer">
+        <button data-m="dataflow" aria-pressed="${df}">Dataflow tracer</button><button data-m="kismath" aria-pressed="${!df}">KisMATH tracer</button></div>` : "";
+    const confLegend = df ? `<div class="conf-legend">
+        <span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--muted)" stroke-width="1.5"/></svg>exact (one possible source)</span>
+        <span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 3"/></svg>ambiguous (value appears more than once)</span>
+        <span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="2 3"/></svg>inferred / implicit</span></div>` : "";
+    const unresHtml = unres && unres.length ? `<div class="unres">Unresolved: ${unres.map(u => `<span class="mono">${esc(String(u.operand))}</span> in <span class="mono">${esc(String(u.calc))}</span>`).join(", ")}</div>` : "";
     el.innerHTML = `<div class="side-head">
         <div><span class="eyebrow">${sub}</span><h2 class="${key === "h" ? "who-h" : "who-l"}">${title}</h2></div>
         <div class="stats">
@@ -373,16 +408,18 @@ footer a { color: inherit; }
           <span class="stat">${s.question} question numbers</span><span class="stat">chain ${s.depth}</span>
           ${broken ? '<span class="stat bad">no path to the question</span>' : ""}
         </div>
+        ${modeBtns}${confLegend}${unresHtml}
         ${key === "h" && r.original ? '<button class="toggle-orig" aria-expanded="false">Show original GSM8K text</button>' : ""}
       </div>
       ${key === "h" && r.original ? `<div class="orig" hidden>${renderOriginal(r.original)}</div>` : ""}
-      <div class="text">${renderText(side.reasoning, side)}</div>
+      <div class="text">${renderText(side.reasoning, side, df)}</div>
       <div class="graph"></div>`;
+    el.querySelectorAll(".mode button").forEach(b => b.addEventListener("click", () => { humanMode = b.dataset.m; show(current); }));
     const tog = el.querySelector(".toggle-orig");
     if (tog) tog.addEventListener("click", () => { const o = el.querySelector(".orig"); o.hidden = !o.hidden; tog.setAttribute("aria-expanded", String(!o.hidden)); tog.textContent = o.hidden ? "Show original GSM8K text" : "Hide original GSM8K text"; });
     const gbox = el.querySelector(".graph");
     if (broken) {
-      gbox.innerHTML = `<div class="empty"><b>Only the answer node</b><span>No formula in this text produces ${esc(r.answer)}, so the extractor cannot trace it back to the question.</span></div>`;
+      gbox.innerHTML = `<div class="empty"><b>Only the answer node</b><span>No ${df ? "calculation" : "formula"} in this text produces ${esc(r.answer)}, so the ${df ? "tracer" : "extractor"} cannot trace it back to the question.</span></div>`;
       return;
     }
     gbox.append(drawGraph(side, key));
@@ -402,7 +439,7 @@ footer a { color: inherit; }
       const u = queue.shift();
       for (const v of out.get(u)) { layer.set(v, Math.max(layer.get(v) || 0, layer.get(u) + 1)); indeg.set(v, indeg.get(v) - 1); if (indeg.get(v) === 0) queue.push(v); }
     }
-    nodes.forEach(n => { if (!layer.has(n.id)) layer.set(n.id, 1); if (n.kind === "question") layer.set(n.id, 0); });
+    nodes.forEach(n => { if (!layer.has(n.id)) layer.set(n.id, 1); if (n.kind === "question" || n.kind === "constant") layer.set(n.id, 0); });
     let maxL = Math.max(...nodes.map(n => layer.get(n.id)));
     const ans = idx.get("answer"); if (ans) { maxL = Math.max(maxL, 1); layer.set("answer", maxL); nodes.forEach(n => { if (n.kind === "reasoning" && layer.get(n.id) >= maxL) layer.set(n.id, maxL - 1); }); }
     const layers = Array.from({ length: maxL + 1 }, () => []);
@@ -419,16 +456,18 @@ footer a { color: inherit; }
     mk.append(svgEl("path", { d: "M0,0 L8,4 L0,8 z", fill: "var(--muted)" })); defs.append(mk); svg.append(defs);
     const lt = svgEl("text", { class: "layer-label", x: PAD, y: 14 }); lt.textContent = "question numbers ↓"; svg.append(lt);
     const eg = svgEl("g"), ng = svgEl("g"); svg.append(eg, ng);
-    side.edges.forEach(([u, v]) => {
+    side.edges.forEach(([u, v, conf]) => {
       const a = idx.get(u), b = idx.get(v); if (!a || !b) return;
       const x1 = a.x + a.w / 2, y1 = a.y + NH, x2 = b.x + b.w / 2, y2 = b.y - 2, my = (y1 + y2) / 2;
-      eg.append(svgEl("path", { class: "edge", d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`, "marker-end": `url(#arr-${key})`, "data-u": u, "data-v": v }));
+      const ep = svgEl("path", { class: `edge${conf ? " c-" + conf : ""}`, d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`, "marker-end": `url(#arr-${key})`, "data-u": u, "data-v": v });
+      if (conf) { const t = svgEl("title"); t.textContent = `${conf}: ${a.text} → ${b.text}`; ep.append(t); }
+      eg.append(ep);
     });
     nodes.forEach(n => {
-      const g = svgEl("g", { class: `node ${n.kind === "question" ? "q" : n.kind === "answer" ? "a" : "r"}`, "data-n": n.id, transform: `translate(${n.x},${n.y})`, tabindex: 0 });
+      const g = svgEl("g", { class: `node ${n.kind === "question" ? "q" : n.kind === "answer" ? "a" : n.kind === "constant" ? "c" : "r"}`, "data-n": n.id, transform: `translate(${n.x},${n.y})`, tabindex: 0 });
       g.append(svgEl("rect", { width: n.w, height: NH, rx: n.kind === "question" ? 13 : 5 }));
       const t = svgEl("text", { x: n.w / 2, y: NH / 2 + 4, "text-anchor": "middle" }); t.textContent = n.label; g.append(t);
-      const tt = svgEl("title"); tt.textContent = `${n.kind}: ${n.text}`; g.append(tt);
+      const tt = svgEl("title"); tt.textContent = n.kind === "constant" ? `implicit constant (unit word in the problem): ${n.text}` : `${n.kind}: ${n.text}`; g.append(tt);
       ng.append(g);
     });
     svg._adj = { out, inn };
@@ -446,7 +485,7 @@ footer a { color: inherit; }
       svg.querySelectorAll(".node").forEach(n => n.classList.toggle("on", set.has(n.dataset.n)));
       svg.querySelectorAll(".edge").forEach(e => e.classList.toggle("on", set.has(e.dataset.u) && set.has(e.dataset.v)));
       el.querySelectorAll(".text .nd").forEach(n => n.classList.toggle("on", set.has(n.dataset.n)));
-      const qs = new Set(side.nodes.filter(n => n[2] === "question" && set.has(n[0])).map(n => n[0]));
+      const qs = new Set(side.nodes.filter(n => n[2] === "question" && set.has(n[0])).map(n => n[0].replace(/^q/, "")));
       qmarks().forEach(q => q.style.background = qs.has(q.dataset.q) ? "var(--q-soft)" : "");
     };
     const off = () => {
@@ -472,9 +511,10 @@ footer a { color: inherit; }
     $("#prev").addEventListener("click", () => step(-1));
     $("#next").addEventListener("click", () => step(1));
     $("#rand").addEventListener("click", () => { if (filtered.length) show(filtered[Math.floor(Math.random() * filtered.length)].id); });
-    applyFilter(false);
     const fromHash = () => { const m = /^#p(\d+)$/.exec(location.hash); return m && byId.has(m[1]) ? m[1] : null; };
-    show(fromHash() || (byId.has("856") ? "856" : DATA[0].id), true);
+    const start = fromHash();   // read before applyFilter rewrites the hash
+    applyFilter(false);
+    show(start || (byId.has("856") ? "856" : DATA[0].id), true);
     window.addEventListener("hashchange", () => { const id = fromHash(); if (id && id !== current) show(id, true); });
   }).catch(err => {
     $("#metrics").innerHTML = `<p class="loading">Could not load data.json (${esc(String(err.message || err))}). Re-run export_comparison.py and publish it beside this page.</p>`;

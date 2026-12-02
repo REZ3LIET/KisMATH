@@ -100,7 +100,7 @@ def _visible_lhs_start(body, end, expr, floor):
 
 
 # Unannotated arithmetic such as "5 seconds x 7 bottles = 35" or "$4-$2 = $2.00".
-_NUM = r"\$?\d[\d,]*(?:\.\d+)?%?"
+_NUM = r"\$?(?:\d[\d,]*(?:\.\d+)?|\.\d+)%?"          # also ".20"
 _UNIT = r"(?:\s+[A-Za-z]+){0,2}"
 _OP = r"\s*(?:[-+*/×÷]|\s[xX]\s)\s*"
 PLAIN_EQUATION = re.compile(

@@ -50,6 +50,19 @@ index, in the same schema as KisMATH's `outputs/graph/gsm8k_graph.json`, plus
 `source: "human"` and `n_formulas`. That means `src/Graph.py` (`Paths`) can read it.
 Samples that fail go to a `.failures.json` file next to the output.
 
+## Dataflow tracer (precise human graphs)
+
+`src/dataflow_tracer.py` links each number in a calculation to exactly one source (nearest earlier result, then a question number or number word, then a unit constant) and marks every edge `exact`, `ambiguous`, `inferred` or `implicit`. See DOCUMENTATION.md M-07.
+
+```bash
+python human_reasoning/src/dataflow_tracer.py                                   # fixed 50-problem test set -> outputs/gsm8k_test50_dataflow.json
+python human_reasoning/src/dataflow_tracer.py --gsm8k-first 50 --kismath-format # first 50 openai/gsm8k test rows, KisMATH graph.json schema
+                                                                # -> outputs/gsm8k_test_first50_dataflow.json (+ .report.json)
+python -m pytest human_reasoning/tests                                        # hand-checked graphs
+```
+
+With `--kismath-format` each record has exactly KisMATH's fields (`unique_id`, `ground_truth`, `question`, `reasoning`, `model_answer`, `graph`); load a graph with `networkx.readwrite.json_graph.adjacency_graph(record["graph"])`. Question node ids start with `q`.
+
 ## Dependencies
 
 KisMATH's `requirements.txt` plus packages it imports but does not list:

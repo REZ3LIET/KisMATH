@@ -26,3 +26,10 @@ graphify-out/
 human_reasoning/viz/data.json
 human_reasoning/viz/svg/
 human_reasoning/outputs/figures/
+
+# Deep-research notes and reports
+research_notes/
+reports/
+
+# Paper PDF (download: https://aclanthology.org/2026.tacl-1.59.pdf)
+paper/
