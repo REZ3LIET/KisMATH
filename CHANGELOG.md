@@ -18,6 +18,20 @@ detailed project log (findings, decisions, open problems).
 ### Added
 - `CHANGELOG.md` (this file).
 - A fork notice at the top of `README.md`. It links to upstream and to this file.
+- `human_reasoning/GUIDANCE.md`: current goals G-01…G-07 for this component. They serve the Benchmark sub-goal `B-G-01` (D-17).
+
+### Changed
+- `human_reasoning/DOCUMENTATION.md` restructured for agents first, people second (D-16, E-22). No entry was removed; all existing IDs are kept.
+  - **Issue records (§2):** problem, cause, decisions, tests, solution, output, remaining. New records P-13 (input format), P-14 (node-id collisions) and P-15 (no gold reference) cover existing work.
+  - **Test records (§3):** T-01…T-11 for the runs already made, including T-11, which shows the actual dataflow output for the robe problem.
+  - **§0 Agent brief:** a summary for agents, plus `open_issues` / `next_actions` in the front matter.
+  - **§9 Guidance changes:** GC-01…GC-05.
+  - **New entries:** I-23 (dependencies a fresh container needs); D-16, D-17.
+
+### Goals
+- Added: G-01…G-07 (GC-01)
+- Completed: G-01 Read human GSM8K solutions (GC-02); G-04 Explain paper vs code (GC-03); G-05 Visual human vs o3 comparison (GC-04). These goals were reached on 2026-12-02 and recorded on 2026-12-03.
+- Dropped: G-06 Fix o3 graphs (GC-05, D-15)
 
 ## 2026-12-02 — Dataflow tracer (commit `be7c5e5`)
 
