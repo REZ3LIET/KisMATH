@@ -13,7 +13,7 @@ companion_files:
   research_notes: "research_notes/GSM8K MATH causal graph datasets/"
   paper_pdf: paper/2026.tacl-1.59.pdf
 id_counters:           # next free number per prefix; bump when you add an entry
-  E: 21
+  E: 22
   I: 23
   P: 13
   D: 16
@@ -84,6 +84,7 @@ id_counters:           # next free number per prefix; bump when you add an entry
 | `human_reasoning/src/annotations.py` | `<<expr=res>>` → `$expr=res$` rewrite; verified plain-equation pass | yes |
 | `human_reasoning/src/kismath_bridge.py` | Imports KisMATH modules (handles `config.toml` cwd + bare imports) | yes |
 | `human_reasoning/src/export_comparison.py` | Joins human + o3 graphs into `viz/data.json` | yes |
+| `CHANGELOG.md` (repo root) | Every fork change vs upstream `espressoVi/KisMATH` @ `93b5f64`; update it with every change | yes |
 | `human_reasoning/src/dataflow_tracer.py` | **Dataflow tracer** (M-07): one source per operand; CLI over the test set | yes |
 | `human_reasoning/src/make_testset.py` | Builds the fixed test set (deterministic, seed 2026) | yes |
 | `human_reasoning/data/gsm8k_test50.json` | Fixed 50-problem test set (D-15) | yes |
@@ -133,6 +134,7 @@ Dependencies: `toml networkx sympy "antlr4-python3-runtime==4.11" jinja2 openai 
 | E-18 | 2026-12-02 | Ran 10 problems (D-12), fixed implicit-constant misfire; extended to 50; fixed repeated question values and leading-dot decimals | I-20, P-08, P-10, M-08…M-10 |
 | E-19 | 2026-12-02 | User chose to show dataflow graphs in the local viewer (next-step option 2); exporter and viewer extended, checked by running the page in jsdom | M-11, M-12 |
 | E-20 | 2026-12-02 | User asked for the tracer on the first 50 GSM8K rows, exported in KisMATH `graph.json` format (human graphs only) | M-13, I-22, P-12 |
+| E-21 | 2026-12-03 | Added root `CHANGELOG.md` (all fork changes vs upstream `espressoVi/KisMATH` @ `93b5f64`) and a fork notice in the root README | — |
 
 ## 5. Findings and inferences
 

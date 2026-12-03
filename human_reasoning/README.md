@@ -1,5 +1,7 @@
 # human_reasoning
 
+Part of a fork of [espressoVi/KisMATH](https://github.com/espressoVi/KisMATH); every change from upstream is listed in [`../CHANGELOG.md`](../CHANGELOG.md).
+
 Builds KisMATH causal graphs (CCGraphs) from the **human-written** solutions in
 [`openai/gsm8k`](https://huggingface.co/datasets/openai/gsm8k), using KisMATH's own
 graph extractor (`utils/ParseGSM8K.py::TracerGSM8K.trace`) unchanged.

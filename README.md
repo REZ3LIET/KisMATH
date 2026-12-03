@@ -1,5 +1,12 @@
 ![KisMATH](assets/logo.png)
 
+> [!NOTE]
+> **This is a fork of [espressoVi/KisMATH](https://github.com/espressoVi/KisMATH)**, branched off upstream commit `93b5f64`.
+> The fork adds [`human_reasoning/`](human_reasoning/). That folder builds causal graphs from the human-written GSM8K solutions, including a new dataflow tracer that gives more precise graphs.
+> Upstream code and data are unchanged.
+> All modifications are listed in [CHANGELOG.md](CHANGELOG.md), and the detailed project log is [human_reasoning/DOCUMENTATION.md](human_reasoning/DOCUMENTATION.md).
+> The text below is the original upstream README.
+
 This repository contains code and data required to reproduce the main results
 for the paper titled—"_KisMATH: Do LLMs Have Knowledge of Implicit Structures in
 Mathematical Reasoning?_", accepted to the Transactions of the Association for
